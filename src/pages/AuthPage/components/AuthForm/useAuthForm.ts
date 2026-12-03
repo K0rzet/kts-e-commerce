@@ -18,19 +18,17 @@ export const useAuthForm = (isLogin: boolean) => {
   const authFormStore = useLocalStore(() => new AuthFormStore())
 
   const syncCart = async () => {
-    try {
-      const hasLocalCart = localStorage.getItem('cart')
-      if (!hasLocalCart) return
-
-      await cartStore.syncLocalCartWithServer()
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    } catch (error) {
-      
-      const retrySync = window.confirm(
-        'Failed to sync your cart. Would you like to try again?'
-      )
-      if (retrySync) {
-        await syncCart()
+    // Offer at most one explicit retry after login. If declined, keep the draft.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        await cartStore.syncLocalCartWithServer()
+        return
+      } catch {
+        if (attempt === 0 && window.confirm('Your guest cart could not be transferred. It is saved in this browser. Retry now?')) {
+          continue
+        }
+        window.alert('Your guest cart is still saved in this browser. Review your account cart before transferring it again.')
+        return
       }
     }
   }
