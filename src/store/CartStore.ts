@@ -3,6 +3,8 @@ import { IProduct } from '@/types/products.types';
 import cartService from '@/services/cart/cart.service';
 import { authStore } from './AuthStore';
 import { CartItem } from '@/types/cart.types';
+import usersService from '@/services/users.service';
+import { syncGuestCart } from './guestCartSync';
 
 export class CartStore {
   items: CartItem[] = [];
@@ -80,38 +82,23 @@ export class CartStore {
   }
 
   async syncLocalCartWithServer() {
-    if (!this.items.length || !authStore.accessToken) return;
+    const token = authStore.accessToken;
+    if (this.isLoading || !token || !localStorage.getItem('cart')) return;
 
     this.isLoading = true;
-    
     try {
-      const localItems = [...this.items];
-      
-      localStorage.removeItem('cart');
-      runInAction(() => {
-        this.items = [];
+      const account = await usersService.fetchProfile();
+      if (account?.id === undefined || account?.id === null) {
+        throw new Error('Could not verify the account for cart transfer.');
+      }
+      const transferred = await syncGuestCart({
+        storage: localStorage,
+        accountId: String(account.id),
+        isCurrentAccount: () => authStore.accessToken === token,
+        getAccountCart: async () => (await cartService.getCart()).data.items,
+        setAccountCartLines: lines => cartService.addBulkToCart(lines)
       });
-
-      const { data: serverCart } = await cartService.getCart();
-      
-      const itemsToSync = localItems.map(localItem => {
-        const serverItem = serverCart.items.find((item: CartItem) => item.id === localItem.id);
-        return {
-          productId: localItem.id,
-          quantity: serverItem 
-            ? serverItem.quantity + localItem.quantity 
-            : localItem.quantity,
-          selected: localItem.selected
-        };
-      });
-
-      await cartService.addBulkToCart(itemsToSync);
-      
-      await this.fetchServerCart();
-      
-    } catch (error) {
-      console.error('Error syncing local cart with server:', error);
-      throw new Error('Failed to sync cart with server');
+      if (transferred && authStore.accessToken === token) await this.fetchServerCart();
     } finally {
       runInAction(() => {
         this.isLoading = false;
