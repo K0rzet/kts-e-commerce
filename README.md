@@ -1,51 +1,35 @@
-# kts-e-commerce | React + TypeScript + Vite
-## author: Илья Буторин
+# KTS E-commerce
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Учебный интернет-магазин на React и TypeScript. Посетитель просматривает каталог, выбирает товар и собирает корзину без регистрации. После входа позиции из гостевой корзины переносятся в корзину аккаунта.
 
-Currently, two official plugins are available:
+## Перенос корзины
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react/README.md) uses [Babel](https://babeljs.io/) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+Клиент читает гостевые позиции из браузерного хранилища и сопоставляет товары по ID товара, а не по ID строки корзины. Пока сервер не принял изменение, локальные позиции не удаляются. После потерянного ответа повторная попытка сопоставляет фактические количества с сохранённой заявкой: если запись уже принята, дополнительного прибавления нет. Неожиданное расхождение останавливает перенос и оставляет черновик. Перенос основан на существующем API установки абсолютных количеств, не на атомарной межклиентской блокировке.
 
-## Expanding the ESLint configuration
+- [Логика и сохранение попытки](src/store/guestCartSync.ts)
+- [Вход и контролируемый повтор](src/pages/AuthPage/components/AuthForm/useAuthForm.ts)
+- [Тесты с отключённой сетью и потерянным ответом](test/guest-cart-sync.test.mjs)
 
-If you are developing a production application, we recommend updating the configuration to enable type aware lint rules:
+## Локальная проверка
 
-- Configure the top-level `parserOptions` property like this:
+Для тестов переноса достаточно Node.js 24. Нужны только вымышленные товары, сеть не используется.
 
-```js
-export default tseslint.config({
-  languageOptions: {
-    // other options...
-    parserOptions: {
-      project: ['./tsconfig.node.json', './tsconfig.app.json'],
-      tsconfigRootDir: import.meta.dirname,
-    },
-  },
-})
+```sh
+node --test test/guest-cart-sync.test.mjs
 ```
 
-- Replace `tseslint.configs.recommended` to `tseslint.configs.recommendedTypeChecked` or `tseslint.configs.strictTypeChecked`
-- Optionally add `...tseslint.configs.stylisticTypeChecked`
-- Install [eslint-plugin-react](https://github.com/jsx-eslint/eslint-plugin-react) and update the config:
+Для установки и сборки интерфейса используйте Node.js 24 и Yarn Classic с существующим lockfile.
 
-```js
-// eslint.config.js
-import react from 'eslint-plugin-react'
-
-export default tseslint.config({
-  // Set the react version
-  settings: { react: { version: '18.3' } },
-  plugins: {
-    // Add the react plugin
-    react,
-  },
-  rules: {
-    // other rules...
-    // Enable its recommended rules
-    ...react.configs.recommended.rules,
-    ...react.configs['jsx-runtime'].rules,
-  },
-})
+```sh
+yarn install --frozen-lockfile
+yarn build
 ```
+
+`yarn dev` запускает webpack dev server на порту 9000. Для проверки входа и оформления заказа требуется настроенный тестовый API; автономного публичного демо с фиктивной оплатой пока нет. Перед интерактивной проверкой проверьте адрес API в [конфигурации](src/config/api.config.ts); не используйте рабочие учётные данные или реальные платежи.
+
+## Ручная приёмка с тестовым API
+
+1. Без входа добавьте две единицы вымышленного товара в корзину.
+2. Войдите тестовым пользователем и оборвите первый запрос корзины.
+3. Проверьте, что гостевой список остался в браузере. Восстановите сеть, согласитесь на повтор, затем проверьте, что в аккаунте прибавилось ровно две единицы.
+4. Повторите тест с потерей ответа после записи на стороне API; количество не должно прибавляться второй раз.
